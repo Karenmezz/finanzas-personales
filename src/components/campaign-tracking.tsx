@@ -1,5 +1,5 @@
 "use client";
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { Campaign, CampaignTracking, TrackedVideo } from '@/lib/finance';
 import { createId, currency } from '@/lib/finance';
 import { useFinance } from '@/components/finance-provider';
@@ -29,6 +29,22 @@ function StatusPill({ tracking, video }: { tracking: CampaignTracking; video: Tr
   return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${bonus ? 'bg-violet-100 text-violet-800' : 'bg-emerald-50 text-emerald-800'}`}>{bonus ? `+ ${bonus.label}` : 'Califica'}</span>;
 }
 
+/** Edits a copy of the video; nothing is stored until Guardar, so the row does not jump to another day mid-edit. */
+function VideoEditor({ video, levels, money, onSave, onCancel, onDelete }: { video: TrackedVideo; levels: Level[]; money: (n: number) => string; onSave: (date: string, level: string | null) => void; onCancel: () => void; onDelete: () => void }) {
+  const [date, setDate] = useState(video.date);
+  const [level, setLevel] = useState(video.level);
+  const changed = date !== video.date || level !== video.level;
+  return <form className="mt-2.5 space-y-3 border-t border-slate-100 pt-2.5" onSubmit={(e) => { e.preventDefault(); onSave(date, level); }}>
+    <label className="block max-w-52"><span className="label">Fecha en que lo subiste</span><input className="field min-w-0" type="date" required value={date} max={bogotaDate()} onChange={(e) => setDate(e.target.value)} /></label>
+    <fieldset><legend className="label">¿Calificó?</legend><LevelChoice name={`level-${video.id}`} levels={levels} value={level} onChange={setLevel} money={money} /></fieldset>
+    <div className="flex flex-wrap items-center gap-2">
+      <button type="submit" className="button disabled:opacity-50" disabled={!changed || !date}>Guardar cambios</button>
+      <button type="button" className="button-secondary" onClick={onCancel}>Cancelar</button>
+      <button type="button" className="ml-auto text-sm font-medium text-rose-700 hover:underline" onClick={onDelete}>Eliminar video</button>
+    </div>
+  </form>;
+}
+
 /** Videos of a per-video campaign: register each upload, then mark whether it qualified and which bonus it reached. */
 export function CampaignTrackingPanel({ campaign }: { campaign: Campaign }) {
   const { trackCampaign } = useFinance();
@@ -39,14 +55,24 @@ export function CampaignTrackingPanel({ campaign }: { campaign: Campaign }) {
   const [saved, setSaved] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [moved, setMoved] = useState<string | null>(null);
   const money = (amount: number) => campaign.currency === 'USD' ? usd.format(amount / 100) : currency.format(amount);
   const levels = levelsOf(tracking);
   const qualified = tracking.videos.filter((v) => v.level !== null).length;
   const toReview = tracking.videos.length - qualified;
-  // Newest registration first: videos are stored in creation order, so reverse it; each day keeps its own numbering.
+  // Most recent day first; within a day, newest registration first (videos are stored in creation order).
   const newestFirst = [...tracking.videos].reverse();
-  const dates = [...new Set(newestFirst.map((v) => v.date))];
+  const dates = [...new Set(newestFirst.map((v) => v.date))].sort().reverse();
   const formatDay = (day: string) => (day.slice(0, 4) === bogotaDate().slice(0, 4) ? dayLabel : dayYearLabel).format(new Date(`${day}T00:00:00Z`));
+
+  // After saving, bring the edited video into view (it may now sit under another day) and flash it briefly.
+  useEffect(() => {
+    if (!moved) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.getElementById(`video-${moved}`)?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+    const timer = window.setTimeout(() => setMoved(null), 1200);
+    return () => window.clearTimeout(timer);
+  }, [moved]);
 
   function act(action: TrackingAction) {
     try { trackCampaign(campaign.id, action); setError(''); return true; }
@@ -79,17 +105,15 @@ export function CampaignTrackingPanel({ campaign }: { campaign: Campaign }) {
     {tracking.videos.length === 0 ? !adding && <p className="mt-3 text-sm text-slate-500">Registra cada video el día que lo subas. Cuando sepas si llegó a la meta, lo marcas como calificado.</p>
       : <div className="mt-4 space-y-4">{dates.map((day) => { const videos = newestFirst.filter((v) => v.date === day); return <div key={day}>
         <h5 className="text-xs font-semibold text-slate-500 first-letter:uppercase">{formatDay(day)}</h5>
-        <ul className="mt-1.5 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">{videos.map((v, position) => { const index = videos.length - 1 - position; return <li key={v.id} className="p-2.5">
-          <button type="button" className="-m-1 flex w-[calc(100%+0.5rem)] items-center gap-2 rounded-lg p-1 text-left transition-colors hover:bg-slate-50" aria-expanded={editing === v.id} aria-label={`Cambiar estado del video ${index + 1}`} onClick={() => setEditing(editing === v.id ? null : v.id)}>
+        <ul className="mt-1.5 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">{videos.map((v, position) => { const index = videos.length - 1 - position; return <li key={v.id} id={`video-${v.id}`} className={`p-2.5 transition-colors ease-out first:rounded-t-xl last:rounded-b-xl ${moved === v.id ? 'bg-violet-50 duration-0' : 'duration-1000'}`}>
+          <button type="button" className="-m-1 flex w-[calc(100%+0.5rem)] items-center gap-2 rounded-lg p-1 text-left transition-colors hover:bg-slate-50" aria-expanded={editing === v.id} aria-label={`Editar video ${index + 1} del ${formatDay(day)}`} onClick={() => setEditing(editing === v.id ? null : v.id)}>
             <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1"><span className="whitespace-nowrap text-sm font-medium">Video {index + 1}</span><StatusPill tracking={tracking} video={v} /></span>
             <span className="shrink-0 text-sm font-semibold tabular-nums">{money(videoAmount(tracking, v))}</span>
             <svg aria-hidden="true" viewBox="0 0 16 16" className={`size-4 shrink-0 text-slate-400 transition-transform duration-200 ease-out ${editing === v.id ? 'rotate-180' : ''}`}><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </button>
-          {editing === v.id && <div className="mt-2.5 space-y-2.5 border-t border-slate-100 pt-2.5">
-            <label className="block max-w-52"><span className="label">Fecha en que lo subiste</span><input className="field min-w-0" type="date" required value={v.date} max={bogotaDate()} onChange={(e) => { if (e.target.value && e.target.value !== v.date) act({ kind: 'date', videoId: v.id, date: e.target.value }); }} /></label>
-            <fieldset><legend className="label">¿Calificó?</legend><LevelChoice name={`level-${v.id}`} levels={levels} value={v.level} onChange={(next) => act({ kind: 'level', videoId: v.id, level: next })} money={money} /></fieldset>
-            <button type="button" className="text-sm font-medium text-rose-700 hover:underline" onClick={() => { if (window.confirm('¿Eliminar este video?') && act({ kind: 'delete', videoId: v.id })) setEditing(null); }}>Eliminar video</button>
-          </div>}
+          {editing === v.id && <VideoEditor key={v.id} video={v} levels={levels} money={money} onCancel={() => setEditing(null)}
+            onSave={(date, level) => { if (act({ kind: 'update', videoId: v.id, date, level })) { setEditing(null); setMoved(v.id); } }}
+            onDelete={() => { if (window.confirm('¿Eliminar este video?') && act({ kind: 'delete', videoId: v.id })) setEditing(null); }} />}
         </li>; })}</ul>
       </div>; })}</div>}
     {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
