@@ -62,6 +62,8 @@ export function CampaignTrackingPanel({ campaign }: { campaign: Campaign }) {
   const toReview = tracking.videos.length - qualified;
   // Most recent day first; within a day, newest registration first (videos are stored in creation order).
   const newestFirst = [...tracking.videos].reverse();
+  // One running number for the whole campaign: oldest day first, and within a day in registration order (stable sort).
+  const numbers = new Map([...tracking.videos].sort((a, b) => a.date.localeCompare(b.date)).map((v, i) => [v.id, i + 1]));
   const dates = [...new Set(newestFirst.map((v) => v.date))].sort().reverse();
   const formatDay = (day: string) => (day.slice(0, 4) === bogotaDate().slice(0, 4) ? dayLabel : dayYearLabel).format(new Date(`${day}T00:00:00Z`));
 
@@ -105,9 +107,9 @@ export function CampaignTrackingPanel({ campaign }: { campaign: Campaign }) {
     {tracking.videos.length === 0 ? !adding && <p className="mt-3 text-sm text-slate-500">Registra cada video el día que lo subas. Cuando sepas si llegó a la meta, lo marcas como calificado.</p>
       : <div className="mt-4 space-y-4">{dates.map((day) => { const videos = newestFirst.filter((v) => v.date === day); return <div key={day}>
         <h5 className="text-xs font-semibold text-slate-500 first-letter:uppercase">{formatDay(day)}</h5>
-        <ul className="mt-1.5 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">{videos.map((v, position) => { const index = videos.length - 1 - position; return <li key={v.id} id={`video-${v.id}`} className={`p-2.5 transition-colors ease-out first:rounded-t-xl last:rounded-b-xl ${moved === v.id ? 'bg-violet-50 duration-0' : 'duration-1000'}`}>
-          <button type="button" className="-m-1 flex w-[calc(100%+0.5rem)] items-center gap-2 rounded-lg p-1 text-left transition-colors hover:bg-slate-50" aria-expanded={editing === v.id} aria-label={`Editar video ${index + 1} del ${formatDay(day)}`} onClick={() => setEditing(editing === v.id ? null : v.id)}>
-            <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1"><span className="whitespace-nowrap text-sm font-medium">Video {index + 1}</span><StatusPill tracking={tracking} video={v} /></span>
+        <ul className="mt-1.5 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">{videos.map((v) => { const number = numbers.get(v.id)!; return <li key={v.id} id={`video-${v.id}`} className={`p-2.5 transition-colors ease-out first:rounded-t-xl last:rounded-b-xl ${moved === v.id ? 'bg-violet-50 duration-0' : 'duration-1000'}`}>
+          <button type="button" className="-m-1 flex w-[calc(100%+0.5rem)] items-center gap-2 rounded-lg p-1 text-left transition-colors hover:bg-slate-50" aria-expanded={editing === v.id} aria-label={`Editar video ${number} del ${formatDay(day)}`} onClick={() => setEditing(editing === v.id ? null : v.id)}>
+            <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1"><span className="whitespace-nowrap text-sm font-medium">Video {number}</span><StatusPill tracking={tracking} video={v} /></span>
             <span className="shrink-0 text-sm font-semibold tabular-nums">{money(videoAmount(tracking, v))}</span>
             <svg aria-hidden="true" viewBox="0 0 16 16" className={`size-4 shrink-0 text-slate-400 transition-transform duration-200 ease-out ${editing === v.id ? 'rotate-180' : ''}`}><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </button>
