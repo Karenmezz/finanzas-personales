@@ -8,7 +8,7 @@ import { bogotaDate } from '@/lib/usd';
 
 const usd = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'USD' });
 const dayLabel = new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' });
-const monthLabel = new Intl.DateTimeFormat('es-CO', { month: 'long', timeZone: 'UTC' });
+const dayYearLabel = new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 type Level = { id: string | null; label: string; extra: number };
 
 function levelsOf(t: CampaignTracking): Level[] {
@@ -33,10 +33,8 @@ function StatusPill({ tracking, video }: { tracking: CampaignTracking; video: Tr
 export function CampaignTrackingPanel({ campaign }: { campaign: Campaign }) {
   const { trackCampaign } = useFinance();
   const tracking = campaign.tracking!;
-  const period = campaign.month ?? campaign.dueDate.slice(0, 7);
-  const days = new Date(Number(period.slice(0, 4)), Number(period.slice(5, 7)), 0).getDate();
   const [adding, setAdding] = useState(false);
-  const [date, setDate] = useState(bogotaDate().startsWith(period) ? bogotaDate() : `${period}-01`);
+  const [date, setDate] = useState(bogotaDate());
   const [level, setLevel] = useState<string | null>(null);
   const [saved, setSaved] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
@@ -48,7 +46,7 @@ export function CampaignTrackingPanel({ campaign }: { campaign: Campaign }) {
   // Newest registration first: videos are stored in creation order, so reverse it; each day keeps its own numbering.
   const newestFirst = [...tracking.videos].reverse();
   const dates = [...new Set(newestFirst.map((v) => v.date))];
-  const formatDay = (day: string) => dayLabel.format(new Date(`${day}T00:00:00Z`));
+  const formatDay = (day: string) => (day.slice(0, 4) === bogotaDate().slice(0, 4) ? dayLabel : dayYearLabel).format(new Date(`${day}T00:00:00Z`));
 
   function act(action: TrackingAction) {
     try { trackCampaign(campaign.id, action); setError(''); return true; }
@@ -64,7 +62,7 @@ export function CampaignTrackingPanel({ campaign }: { campaign: Campaign }) {
   return <section aria-label={`Videos de ${campaign.name}`} className="mt-3 min-w-0 rounded-2xl border border-slate-200 bg-slate-50/60 p-3 sm:p-4">
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0">
-        <h4 className="font-bold first-letter:uppercase">Videos de {monthLabel.format(new Date(`${period}-01T00:00:00Z`))}</h4>
+        <h4 className="font-bold">Videos</h4>
         <p className="mt-0.5 text-sm text-slate-500">{tracking.videos.length} subidos · {qualified} califican{toReview > 0 && <> · <span className="text-amber-700">{toReview} por revisar</span></>}</p>
       </div>
       <div className="shrink-0 text-right"><p className="text-xs text-slate-500">Ganado</p><p className="text-lg font-bold tabular-nums sm:text-xl">{money(trackingTotal(tracking))}</p></div>
@@ -72,7 +70,7 @@ export function CampaignTrackingPanel({ campaign }: { campaign: Campaign }) {
 
     {!adding ? <button type="button" className="button mt-3 w-full sm:w-auto" onClick={() => { setAdding(true); setSaved(''); }}>+ Registrar video</button>
       : <form onSubmit={register} aria-label="Registrar video" className="mt-3 space-y-3 rounded-xl border border-slate-200 bg-white p-3">
-        <label className="block max-w-52"><span className="label">¿Qué día lo subiste?</span><input className="field min-w-0" type="date" required value={date} min={`${period}-01`} max={`${period}-${String(days).padStart(2, '0')}`} onChange={(e) => setDate(e.target.value)} /></label>
+        <label className="block max-w-52"><span className="label">¿Qué día lo subiste?</span><input className="field min-w-0" type="date" required value={date} max={bogotaDate()} onChange={(e) => setDate(e.target.value)} /></label>
         <fieldset><legend className="label">¿Ya calificó? <span className="font-normal text-slate-500">Pago por video: {money(tracking.rate)}</span></legend><LevelChoice name="new-video-level" levels={levels} value={level} onChange={setLevel} money={money} /><p className="mt-1.5 text-xs text-slate-500">Si aún no sabes, déjalo en Todavía no y cámbialo después.</p></fieldset>
         {saved && <p role="status" className="text-sm text-emerald-700">{saved}</p>}
         <div className="flex flex-wrap gap-2"><button type="submit" className="button">Guardar video</button><button type="button" className="button-secondary" onClick={() => { setAdding(false); setSaved(''); }}>Cerrar</button></div>
@@ -88,7 +86,7 @@ export function CampaignTrackingPanel({ campaign }: { campaign: Campaign }) {
             <svg aria-hidden="true" viewBox="0 0 16 16" className={`size-4 shrink-0 text-slate-400 transition-transform duration-200 ease-out ${editing === v.id ? 'rotate-180' : ''}`}><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </button>
           {editing === v.id && <div className="mt-2.5 space-y-2.5 border-t border-slate-100 pt-2.5">
-            <label className="block max-w-52"><span className="label">Fecha en que lo subiste</span><input className="field min-w-0" type="date" required value={v.date} min={`${period}-01`} max={`${period}-${String(days).padStart(2, '0')}`} onChange={(e) => { if (e.target.value && e.target.value !== v.date) act({ kind: 'date', videoId: v.id, date: e.target.value }); }} /></label>
+            <label className="block max-w-52"><span className="label">Fecha en que lo subiste</span><input className="field min-w-0" type="date" required value={v.date} max={bogotaDate()} onChange={(e) => { if (e.target.value && e.target.value !== v.date) act({ kind: 'date', videoId: v.id, date: e.target.value }); }} /></label>
             <fieldset><legend className="label">¿Calificó?</legend><LevelChoice name={`level-${v.id}`} levels={levels} value={v.level} onChange={(next) => act({ kind: 'level', videoId: v.id, level: next })} money={money} /></fieldset>
             <button type="button" className="text-sm font-medium text-rose-700 hover:underline" onClick={() => { if (window.confirm('¿Eliminar este video?') && act({ kind: 'delete', videoId: v.id })) setEditing(null); }}>Eliminar video</button>
           </div>}

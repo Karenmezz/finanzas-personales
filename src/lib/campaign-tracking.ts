@@ -22,7 +22,8 @@ export function trackingTotal(t: CampaignTracking) { return t.videos.reduce((s, 
 
 /** Sets the campaign's agreed value to what its videos earned. Rejects totals below what was already received. */
 export function withVideoTotal(c: Campaign, tracking: CampaignTracking): Campaign {
-  if (!validateTracking(tracking) || tracking.videos.some(v => !v.date.startsWith((c.month ?? c.dueDate.slice(0, 7)) + '-'))) throw new Error('Revisa los datos de los videos');
+  // Any valid day counts, including earlier months: a video may be registered late or belong to a past upload.
+  if (!validateTracking(tracking)) throw new Error('Revisa los datos de los videos');
   const total = trackingTotal(tracking);
   if (c.currency === 'USD') {
     if (total < c.payments.reduce((s, p) => s + (p.usdAmountCents ?? 0), 0)) throw new Error('Lo que suman los videos no puede ser menor que lo que ya recibiste');
