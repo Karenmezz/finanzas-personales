@@ -17,16 +17,16 @@ function levelsOf(t: CampaignTracking): Level[] {
 
 /** One choice per level, as radio chips: only one primary action stays on screen. */
 function LevelChoice({ name, levels, value, onChange, money }: { name: string; levels: Level[]; value: string | null; onChange: (level: string | null) => void; money: (n: number) => string }) {
-  return <div className="flex flex-wrap gap-1.5">{levels.map((level) => <label key={level.id ?? 'none'} className="cursor-pointer rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 transition-colors duration-150 hover:border-slate-400 has-checked:border-slate-900 has-checked:bg-slate-900 has-checked:text-white has-focus-visible:ring-2 has-focus-visible:ring-slate-300">
+  return <div className="flex flex-wrap gap-1.5">{levels.map((level) => <label key={level.id ?? 'none'} className="relative cursor-pointer rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 transition-colors duration-150 hover:border-slate-400 has-checked:border-slate-900 has-checked:bg-slate-900 has-checked:text-white has-focus-visible:ring-2 has-focus-visible:ring-slate-300">
     <input type="radio" className="sr-only" name={name} checked={value === level.id} onChange={() => onChange(level.id)} />
     {level.label}{level.extra > 0 && <span className="ml-1 opacity-70">+{money(level.extra)}</span>}
   </label>)}</div>;
 }
 
 function StatusPill({ tracking, video }: { tracking: CampaignTracking; video: TrackedVideo }) {
-  if (video.level === null) return <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">Por revisar</span>;
+  if (video.level === null) return <span className="whitespace-nowrap rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">Por revisar</span>;
   const bonus = tracking.bonuses.find((b) => b.id === video.level);
-  return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${bonus ? 'bg-violet-100 text-violet-800' : 'bg-emerald-50 text-emerald-800'}`}>{bonus ? `Califica + ${bonus.label}` : 'Califica'}</span>;
+  return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${bonus ? 'bg-violet-100 text-violet-800' : 'bg-emerald-50 text-emerald-800'}`}>{bonus ? `+ ${bonus.label}` : 'Califica'}</span>;
 }
 
 /** Videos of a per-video campaign: register each upload, then mark whether it qualified and which bonus it reached. */
@@ -45,7 +45,9 @@ export function CampaignTrackingPanel({ campaign }: { campaign: Campaign }) {
   const levels = levelsOf(tracking);
   const qualified = tracking.videos.filter((v) => v.level !== null).length;
   const toReview = tracking.videos.length - qualified;
-  const dates = [...new Set(tracking.videos.map((v) => v.date))].sort((a, b) => b.localeCompare(a));
+  // Newest registration first: videos are stored in creation order, so reverse it; each day keeps its own numbering.
+  const newestFirst = [...tracking.videos].reverse();
+  const dates = [...new Set(newestFirst.map((v) => v.date))];
   const formatDay = (day: string) => dayLabel.format(new Date(`${day}T00:00:00Z`));
 
   function act(action: TrackingAction) {
@@ -77,20 +79,19 @@ export function CampaignTrackingPanel({ campaign }: { campaign: Campaign }) {
       </form>}
 
     {tracking.videos.length === 0 ? !adding && <p className="mt-3 text-sm text-slate-500">Registra cada video el día que lo subas. Cuando sepas si llegó a la meta, lo marcas como calificado.</p>
-      : <div className="mt-4 space-y-4">{dates.map((day) => { const videos = tracking.videos.filter((v) => v.date === day); return <div key={day}>
+      : <div className="mt-4 space-y-4">{dates.map((day) => { const videos = newestFirst.filter((v) => v.date === day); return <div key={day}>
         <h5 className="text-xs font-semibold text-slate-500 first-letter:uppercase">{formatDay(day)}</h5>
-        <ul className="mt-1.5 divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">{videos.map((v, index) => <li key={v.id} className="p-2.5">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-medium">Video {index + 1}</span>
-            <StatusPill tracking={tracking} video={v} />
-            <span className="ml-auto text-sm font-semibold tabular-nums">{money(videoAmount(tracking, v))}</span>
-            <button type="button" className="rounded-lg px-2 py-1 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100" aria-expanded={editing === v.id} onClick={() => setEditing(editing === v.id ? null : v.id)}>{editing === v.id ? 'Listo' : 'Cambiar'}</button>
-          </div>
+        <ul className="mt-1.5 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">{videos.map((v, position) => { const index = videos.length - 1 - position; return <li key={v.id} className="p-2.5">
+          <button type="button" className="-m-1 flex w-[calc(100%+0.5rem)] items-center gap-2 rounded-lg p-1 text-left transition-colors hover:bg-slate-50" aria-expanded={editing === v.id} aria-label={`Cambiar estado del video ${index + 1}`} onClick={() => setEditing(editing === v.id ? null : v.id)}>
+            <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1"><span className="whitespace-nowrap text-sm font-medium">Video {index + 1}</span><StatusPill tracking={tracking} video={v} /></span>
+            <span className="shrink-0 text-sm font-semibold tabular-nums">{money(videoAmount(tracking, v))}</span>
+            <svg aria-hidden="true" viewBox="0 0 16 16" className={`size-4 shrink-0 text-slate-400 transition-transform duration-200 ease-out ${editing === v.id ? 'rotate-180' : ''}`}><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </button>
           {editing === v.id && <div className="mt-2.5 space-y-2.5 border-t border-slate-100 pt-2.5">
             <fieldset><legend className="sr-only">¿Calificó el video {index + 1}?</legend><LevelChoice name={`level-${v.id}`} levels={levels} value={v.level} onChange={(next) => act({ kind: 'level', videoId: v.id, level: next })} money={money} /></fieldset>
             <button type="button" className="text-sm font-medium text-rose-700 hover:underline" onClick={() => { if (window.confirm('¿Eliminar este video?') && act({ kind: 'delete', videoId: v.id })) setEditing(null); }}>Eliminar video</button>
           </div>}
-        </li>)}</ul>
+        </li>; })}</ul>
       </div>; })}</div>}
     {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
   </section>;
