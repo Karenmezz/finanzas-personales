@@ -38,13 +38,14 @@ export function reconcileBonuses(t: CampaignTracking): CampaignTracking {
   return { ...t, videos: t.videos.map(v => v.level && v.level !== 'base' && !ids.has(v.level) ? { ...v, level: 'base' } : v) };
 }
 
-export type TrackingAction = { kind: 'add'; video: TrackedVideo } | { kind: 'level'; videoId: string; level: string | null } | { kind: 'delete'; videoId: string };
+export type TrackingAction = { kind: 'add'; video: TrackedVideo } | { kind: 'level'; videoId: string; level: string | null } | { kind: 'date'; videoId: string; date: string } | { kind: 'delete'; videoId: string };
 export function changeTracking(c: Campaign, action: TrackingAction): Campaign {
   if (!supportsTracking(c)) throw new Error('Esta campaña no es por video');
   const t = c.tracking!;
   let videos = t.videos;
   if (action.kind === 'add') { if (videos.some(v => v.id === action.video.id)) throw new Error('El video ya existe'); videos = [...videos, action.video]; }
   else if (action.kind === 'level') { if (!videos.some(v => v.id === action.videoId)) throw new Error('Video no encontrado'); videos = videos.map(v => v.id === action.videoId ? { ...v, level: action.level } : v); }
+  else if (action.kind === 'date') { if (!videos.some(v => v.id === action.videoId)) throw new Error('Video no encontrado'); videos = videos.map(v => v.id === action.videoId ? { ...v, date: action.date } : v); }
   else if (action.kind === 'delete') videos = videos.filter(v => v.id !== action.videoId);
   else throw new Error('Acción inválida');
   return withVideoTotal(c, { ...t, videos });

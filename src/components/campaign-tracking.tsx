@@ -88,7 +88,8 @@ export function CampaignTrackingPanel({ campaign }: { campaign: Campaign }) {
             <svg aria-hidden="true" viewBox="0 0 16 16" className={`size-4 shrink-0 text-slate-400 transition-transform duration-200 ease-out ${editing === v.id ? 'rotate-180' : ''}`}><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </button>
           {editing === v.id && <div className="mt-2.5 space-y-2.5 border-t border-slate-100 pt-2.5">
-            <fieldset><legend className="sr-only">¿Calificó el video {index + 1}?</legend><LevelChoice name={`level-${v.id}`} levels={levels} value={v.level} onChange={(next) => act({ kind: 'level', videoId: v.id, level: next })} money={money} /></fieldset>
+            <label className="block max-w-52"><span className="label">Fecha en que lo subiste</span><input className="field min-w-0" type="date" required value={v.date} min={`${period}-01`} max={`${period}-${String(days).padStart(2, '0')}`} onChange={(e) => { if (e.target.value && e.target.value !== v.date) act({ kind: 'date', videoId: v.id, date: e.target.value }); }} /></label>
+            <fieldset><legend className="label">¿Calificó?</legend><LevelChoice name={`level-${v.id}`} levels={levels} value={v.level} onChange={(next) => act({ kind: 'level', videoId: v.id, level: next })} money={money} /></fieldset>
             <button type="button" className="text-sm font-medium text-rose-700 hover:underline" onClick={() => { if (window.confirm('¿Eliminar este video?') && act({ kind: 'delete', videoId: v.id })) setEditing(null); }}>Eliminar video</button>
           </div>}
         </li>; })}</ul>
