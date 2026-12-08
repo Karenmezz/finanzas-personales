@@ -1,0 +1,97 @@
+"use client";
+import { useState, type FormEvent } from 'react';
+import type { Campaign, CampaignTracking, TrackedVideo } from '@/lib/finance';
+import { createId, currency } from '@/lib/finance';
+import { useFinance } from '@/components/finance-provider';
+import { trackingTotal, videoAmount, type TrackingAction } from '@/lib/campaign-tracking';
+import { bogotaDate } from '@/lib/usd';
+
+const usd = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'USD' });
+const dayLabel = new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' });
+const monthLabel = new Intl.DateTimeFormat('es-CO', { month: 'long', timeZone: 'UTC' });
+type Level = { id: string | null; label: string; extra: number };
+
+function levelsOf(t: CampaignTracking): Level[] {
+  return [{ id: null, label: 'Todavía no', extra: 0 }, { id: 'base', label: 'Sí, calificó', extra: 0 }, ...t.bonuses.map((b) => ({ id: b.id, label: `Sí + ${b.label}`, extra: b.amount }))];
+}
+
+/** One choice per level, as radio chips: only one primary action stays on screen. */
+function LevelChoice({ name, levels, value, onChange, money }: { name: string; levels: Level[]; value: string | null; onChange: (level: string | null) => void; money: (n: number) => string }) {
+  return <div className="flex flex-wrap gap-1.5">{levels.map((level) => <label key={level.id ?? 'none'} className="cursor-pointer rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 transition-colors duration-150 hover:border-slate-400 has-checked:border-slate-900 has-checked:bg-slate-900 has-checked:text-white has-focus-visible:ring-2 has-focus-visible:ring-slate-300">
+    <input type="radio" className="sr-only" name={name} checked={value === level.id} onChange={() => onChange(level.id)} />
+    {level.label}{level.extra > 0 && <span className="ml-1 opacity-70">+{money(level.extra)}</span>}
+  </label>)}</div>;
+}
+
+function StatusPill({ tracking, video }: { tracking: CampaignTracking; video: TrackedVideo }) {
+  if (video.level === null) return <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">Por revisar</span>;
+  const bonus = tracking.bonuses.find((b) => b.id === video.level);
+  return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${bonus ? 'bg-violet-100 text-violet-800' : 'bg-emerald-50 text-emerald-800'}`}>{bonus ? `Califica + ${bonus.label}` : 'Califica'}</span>;
+}
+
+/** Videos of a per-video campaign: register each upload, then mark whether it qualified and which bonus it reached. */
+export function CampaignTrackingPanel({ campaign }: { campaign: Campaign }) {
+  const { trackCampaign } = useFinance();
+  const tracking = campaign.tracking!;
+  const period = campaign.month ?? campaign.dueDate.slice(0, 7);
+  const days = new Date(Number(period.slice(0, 4)), Number(period.slice(5, 7)), 0).getDate();
+  const [adding, setAdding] = useState(false);
+  const [date, setDate] = useState(bogotaDate().startsWith(period) ? bogotaDate() : `${period}-01`);
+  const [level, setLevel] = useState<string | null>(null);
+  const [saved, setSaved] = useState('');
+  const [editing, setEditing] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const money = (amount: number) => campaign.currency === 'USD' ? usd.format(amount / 100) : currency.format(amount);
+  const levels = levelsOf(tracking);
+  const qualified = tracking.videos.filter((v) => v.level !== null).length;
+  const toReview = tracking.videos.length - qualified;
+  const dates = [...new Set(tracking.videos.map((v) => v.date))].sort((a, b) => b.localeCompare(a));
+  const formatDay = (day: string) => dayLabel.format(new Date(`${day}T00:00:00Z`));
+
+  function act(action: TrackingAction) {
+    try { trackCampaign(campaign.id, action); setError(''); return true; }
+    catch (e) { setError(e instanceof Error ? e.message : 'No fue posible guardar'); return false; }
+  }
+  function register(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!act({ kind: 'add', video: { id: createId(), date, level } })) return;
+    setSaved(`Video registrado el ${formatDay(date)}. Puedes registrar otro o cerrar.`);
+    setLevel(null);
+  }
+
+  return <section aria-label={`Videos de ${campaign.name}`} className="mt-3 min-w-0 rounded-2xl border border-slate-200 bg-slate-50/60 p-3 sm:p-4">
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        <h4 className="font-bold first-letter:uppercase">Videos de {monthLabel.format(new Date(`${period}-01T00:00:00Z`))}</h4>
+        <p className="mt-0.5 text-sm text-slate-500">{tracking.videos.length} subidos · {qualified} califican{toReview > 0 && <> · <span className="text-amber-700">{toReview} por revisar</span></>}</p>
+      </div>
+      <div className="shrink-0 text-right"><p className="text-xs text-slate-500">Ganado</p><p className="text-lg font-bold tabular-nums sm:text-xl">{money(trackingTotal(tracking))}</p></div>
+    </div>
+
+    {!adding ? <button type="button" className="button mt-3 w-full sm:w-auto" onClick={() => { setAdding(true); setSaved(''); }}>+ Registrar video</button>
+      : <form onSubmit={register} aria-label="Registrar video" className="mt-3 space-y-3 rounded-xl border border-slate-200 bg-white p-3">
+        <label className="block max-w-52"><span className="label">¿Qué día lo subiste?</span><input className="field min-w-0" type="date" required value={date} min={`${period}-01`} max={`${period}-${String(days).padStart(2, '0')}`} onChange={(e) => setDate(e.target.value)} /></label>
+        <fieldset><legend className="label">¿Ya calificó? <span className="font-normal text-slate-500">Pago por video: {money(tracking.rate)}</span></legend><LevelChoice name="new-video-level" levels={levels} value={level} onChange={setLevel} money={money} /><p className="mt-1.5 text-xs text-slate-500">Si aún no sabes, déjalo en Todavía no y cámbialo después.</p></fieldset>
+        {saved && <p role="status" className="text-sm text-emerald-700">{saved}</p>}
+        <div className="flex flex-wrap gap-2"><button type="submit" className="button">Guardar video</button><button type="button" className="button-secondary" onClick={() => { setAdding(false); setSaved(''); }}>Cerrar</button></div>
+      </form>}
+
+    {tracking.videos.length === 0 ? !adding && <p className="mt-3 text-sm text-slate-500">Registra cada video el día que lo subas. Cuando sepas si llegó a la meta, lo marcas como calificado.</p>
+      : <div className="mt-4 space-y-4">{dates.map((day) => { const videos = tracking.videos.filter((v) => v.date === day); return <div key={day}>
+        <h5 className="text-xs font-semibold text-slate-500 first-letter:uppercase">{formatDay(day)}</h5>
+        <ul className="mt-1.5 divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">{videos.map((v, index) => <li key={v.id} className="p-2.5">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium">Video {index + 1}</span>
+            <StatusPill tracking={tracking} video={v} />
+            <span className="ml-auto text-sm font-semibold tabular-nums">{money(videoAmount(tracking, v))}</span>
+            <button type="button" className="rounded-lg px-2 py-1 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100" aria-expanded={editing === v.id} onClick={() => setEditing(editing === v.id ? null : v.id)}>{editing === v.id ? 'Listo' : 'Cambiar'}</button>
+          </div>
+          {editing === v.id && <div className="mt-2.5 space-y-2.5 border-t border-slate-100 pt-2.5">
+            <fieldset><legend className="sr-only">¿Calificó el video {index + 1}?</legend><LevelChoice name={`level-${v.id}`} levels={levels} value={v.level} onChange={(next) => act({ kind: 'level', videoId: v.id, level: next })} money={money} /></fieldset>
+            <button type="button" className="text-sm font-medium text-rose-700 hover:underline" onClick={() => { if (window.confirm('¿Eliminar este video?') && act({ kind: 'delete', videoId: v.id })) setEditing(null); }}>Eliminar video</button>
+          </div>}
+        </li>)}</ul>
+      </div>; })}</div>}
+    {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
+  </section>;
+}
