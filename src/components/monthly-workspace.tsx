@@ -128,7 +128,7 @@ export function MonthlyWorkspace({ area, initialPeriod, initialEditId, initialCr
   }
 
   function duplicateCampaign(campaign: (typeof campaigns)[number]) {
-    const copy: Campaign = { ...campaign, tracking: campaign.tracking ? { ...campaign.tracking, videos: [] } : undefined, id: createId(), name: `${campaign.name} (copia)`, status: "Pendiente", payments: [], benefit: resetBenefit(campaign.benefit), contentDueDate: undefined };
+    const copy: Campaign = { ...campaign, tracking: campaign.tracking ? { ...campaign.tracking, videos: campaign.tracking.videos.map((v) => ({ ...v, id: createId() })) } : undefined, id: createId(), name: `${campaign.name} (copia)`, status: "Pendiente", payments: [], benefit: resetBenefit(campaign.benefit), contentDueDate: undefined };
     addCampaign(copy.tracking ? withVideoTotal(copy, copy.tracking) : copy);
   }
 
